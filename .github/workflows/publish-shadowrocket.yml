@@ -1,10 +1,13 @@
-name: Publish Shadowrocket configuration
+name: Publish three client configurations
 
 on:
   push:
     branches: [main]
     paths:
       - config/ProxyRules.conf
+      - scripts/**
+      - package.json
+      - package-lock.json
       - .github/workflows/publish-shadowrocket.yml
   workflow_dispatch:
 
@@ -23,13 +26,24 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Validate gateway tests and configuration
+          cache: npm
+      - name: Install and test generator
         run: |
+          npm ci --ignore-scripts
           npm test
           test -s config/ProxyRules.conf
           grep -q '^\[General\]$' config/ProxyRules.conf
           grep -q '^\[Rule\]$' config/ProxyRules.conf
       - name: Require scoped Cloudflare API token
         run: test -n "$CLOUDFLARE_API_TOKEN"
-      - name: Publish Shadowrocket configuration to private KV
-        run: npx --yes wrangler@4.145.0 kv key put current/ProxyRules.conf --namespace-id 658de98034504888a9f1e3dc50fed747 --path config/ProxyRules.conf --remote
+      - name: Fetch private node source from KV
+        run: |
+          npx --yes wrangler@4.145.0 kv key get source/openclash-base.yaml --namespace-id 658de98034504888a9f1e3dc50fed747 --text --remote > "$RUNNER_TEMP/openclash-base.yaml"
+          test -s "$RUNNER_TEMP/openclash-base.yaml"
+      - name: Generate all three client files
+        run: node scripts/build.mjs "$RUNNER_TEMP/openclash-base.yaml" dist
+      - name: Publish validated outputs to private KV
+        run: |
+          npx --yes wrangler@4.145.0 kv key put current/ProxyRules.conf --namespace-id 658de98034504888a9f1e3dc50fed747 --path dist/ProxyRules.conf --remote
+          npx --yes wrangler@4.145.0 kv key put current/openclash.yaml --namespace-id 658de98034504888a9f1e3dc50fed747 --path dist/openclash.yaml --remote
+          npx --yes wrangler@4.145.0 kv key put current/v2rayng.json --namespace-id 658de98034504888a9f1e3dc50fed747 --path dist/v2rayng.json --remote

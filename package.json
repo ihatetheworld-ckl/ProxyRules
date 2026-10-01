@@ -3,6 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test gateway/worker.test.mjs"
+    "test": "node --test gateway/worker.test.mjs scripts/build.test.mjs"
+  },
+  "dependencies": {
+    "yaml": "2.8.3"
   }
 }

@@ -13,12 +13,16 @@ The URL format is `https://<worker>.workers.dev/<client>/<token>/<filename>`. To
 ## Current deployment status
 
 - The Worker is deployed at `https://proxy-rules-gateway.proxy-split-eval-6862a50c.workers.dev`.
-- `config/ProxyRules.conf` is the current Shadowrocket source and has been uploaded to KV. Its remote SHA-256 matches the source; a wrong token returns 404.
-- OpenClash and v2rayNG keys are intentionally absent and return 404. Their full configurations need platform-specific generators and validation before they are published. Do not add placeholder or credential-bearing files to Git.
-- The existing client/router configurations have not been switched to these new URLs.
+- `config/ProxyRules.conf` is the canonical routing-policy source for three generated client files. The generator reads its explicit domain rules and a private OpenClash node baseline from the KV key `source/openclash-base.yaml`; this baseline is not reachable through the Worker.
+- All three generated files are in KV. Each authorized remote download has the same SHA-256 as its local output; cross-client tokens and attempts to access the private baseline return 404.
+- OpenClash output passed the router's installed Mihomo configuration test. The v2rayNG full Xray JSON passed Xray-core `run -test` with v26.3.27. Android import/runtime behavior still requires testing in the actual app.
+- The generic v2rayNG JSON uses US VLESS by default and Taiwan VLESS for Bybit. Hysteria2 is not included in this cross-version profile; adding it requires app/core-version-specific validation.
+- The user has imported the Shadowrocket URL. OpenClash now uses the `ProxyRulesRemote` remote subscription, with its 04:00 daily update cron enabled and running. Android import is not yet verified on a physical device.
 
-## Updating Shadowrocket from GitHub
+## Updating all clients from GitHub
 
-The GitHub Actions workflow publishes `config/ProxyRules.conf` on changes to `main` after configuring a scoped Cloudflare API token. In the repository settings, add the repository variable `CLOUDFLARE_ACCOUNT_ID` and the repository secret `CLOUDFLARE_API_TOKEN`. Scope the token to this account's Workers KV Storage Edit permission. Until those are configured, the publish job is skipped; local deployment through Wrangler remains possible. Keep upstream airport subscription URLs and node credentials in a protected secret store, not in this repository.
+The GitHub Actions workflow fetches the private node baseline from KV, generates all three formats, and publishes the outputs when `config/ProxyRules.conf` or generator code changes on `main`. In repository settings, add variable `CLOUDFLARE_ACCOUNT_ID` and secret `CLOUDFLARE_API_TOKEN`. Scope the token to this account's Workers KV Storage Edit permission. Until those are configured, the publish job is skipped, so editing GitHub alone does **not yet** change the live clients. Local publication through Wrangler remains possible. Keep upstream airport subscription URLs and node credentials in a protected secret store, not in this repository.
 
-Run `npm test` before deployment. For local publication, run `wrangler kv key put current/ProxyRules.conf --binding CONFIG_KV --path config/ProxyRules.conf --remote` from this repository with an authenticated Wrangler session. Do not publish OpenClash or v2rayNG configurations until generation and client-specific validation are complete.
+Run `npm ci && npm test` before deployment. For local generation, first retrieve the private baseline to a local file, then run `node scripts/build.mjs <private-baseline.yaml> dist`. Do not commit `dist`, baseline files, subscription URLs, node credentials, or download tokens to Git. If nodes change, refresh the baseline KV key separately; a policy-only GitHub update does not refresh provider credentials.
+
+OpenClash rollback files on the router: `/etc/config/openclash.bak-20261001-remote`, `/etc/openclash/config/openclash_all.yaml.bak-20261001-remote`, and `/etc/openclash/openclash_all.yaml.bak-20261001-remote`. The old source remains `/etc/openclash/config/openclash_all.yaml` and was not deleted.
