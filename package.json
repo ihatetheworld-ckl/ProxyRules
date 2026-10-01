@@ -1,0 +1,8 @@
+{
+  "name": "proxy-rules-private",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test gateway/worker.test.mjs"
+  }
+}

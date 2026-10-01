@@ -1,0 +1,8 @@
+name = "proxy-rules-gateway"
+main = "gateway/worker.js"
+compatibility_date = "2026-10-01"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "CONFIG_KV"
+id = "658de98034504888a9f1e3dc50fed747"

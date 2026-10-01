@@ -1,0 +1,35 @@
+name: Publish Shadowrocket configuration
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - config/ProxyRules.conf
+      - .github/workflows/publish-shadowrocket.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: ${{ vars.CLOUDFLARE_ACCOUNT_ID != '' }}
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate gateway tests and configuration
+        run: |
+          npm test
+          test -s config/ProxyRules.conf
+          grep -q '^\[General\]$' config/ProxyRules.conf
+          grep -q '^\[Rule\]$' config/ProxyRules.conf
+      - name: Require scoped Cloudflare API token
+        run: test -n "$CLOUDFLARE_API_TOKEN"
+      - name: Publish Shadowrocket configuration to private KV
+        run: npx --yes wrangler@4.145.0 kv key put current/ProxyRules.conf --namespace-id 658de98034504888a9f1e3dc50fed747 --path config/ProxyRules.conf --remote
