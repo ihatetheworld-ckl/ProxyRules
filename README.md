@@ -16,8 +16,12 @@ The URL format is `https://<worker>.workers.dev/<client>/<token>/<filename>`. To
 - `config/ProxyRules.conf` is the canonical routing-policy source for three generated client files. The generator reads its explicit domain rules and a private OpenClash node baseline from the KV key `source/openclash-base.yaml`; this baseline is not reachable through the Worker.
 - All three generated files are in KV. Each authorized remote download has the same SHA-256 as its local output; cross-client tokens and attempts to access the private baseline return 404.
 - OpenClash output passed the router's installed Mihomo configuration test. The v2rayNG full Xray JSON passed Xray-core `run -test` with v26.3.27. Android import/runtime behavior still requires testing in the actual app.
-- The generic v2rayNG JSON uses US VLESS by default and Taiwan VLESS for Bybit. Hysteria2 is not included in this cross-version profile; adding it requires app/core-version-specific validation.
+- The generic v2rayNG JSON uses US VLESS by default for all foreign traffic, including Bybit. Hysteria2 is not included in this cross-version profile; adding it requires app/core-version-specific validation.
 - The user has imported the Shadowrocket URL. OpenClash now uses the `ProxyRulesRemote` remote subscription, with its 04:00 daily update cron enabled and running. Android import is not yet verified on a physical device.
+
+## 2026-10-05 policy change (pending live publication)
+
+The canonical Shadowrocket source no longer has a Bybit-only proxy group or US automatic selection. Known Bybit domains target the common foreign policy. US VLESS is the manual group's default, while Hysteria2 remains selectable. The generator removes the old OpenClash Bybit and url-test groups and removes the Taiwan outbound from the generic v2rayNG JSON. Unit tests and Xray static validation passed using the previous authorized OpenClash download as a node baseline. This change is **not yet live**: local Cloudflare API access returned 401, and SSH to the router closed before key exchange. Until the KV files are published, the Worker downloads and router subscription still serve the earlier policy.
 
 ## Updating all clients from GitHub
 

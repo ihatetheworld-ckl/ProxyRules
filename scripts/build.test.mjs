@@ -21,7 +21,13 @@ const base = {
     { name: "Bybit-台湾", type: "select", proxies: ["🇹🇼 台湾🦄2"] },
     { name: "🚀 节点选择", type: "select", proxies: ["vless-ihatetheworld"] },
   ],
-  dns: { "nameserver-policy": {} },
+  dns: {
+    nameserver: ["https://1.1.1.1/dns-query#♻️ 自动选择"],
+    "nameserver-policy": {
+      "+.bybit.biz": ["https://1.1.1.1/dns-query#Bybit-台湾"],
+      "geosite:geolocation-!cn": ["https://1.1.1.1/dns-query#♻️ 自动选择"],
+    },
+  },
   rules: [
     "GEOSITE,private,DIRECT",
     "RULE-SET,lancidr,DIRECT,no-resolve",
@@ -34,40 +40,51 @@ const base = {
   ],
 };
 
-test("canonical Shadowrocket source contains the expected policy groups", () => {
-  assert.equal(rules.bybit.length, 21);
+test("canonical Shadowrocket source routes Bybit with ordinary foreign traffic", () => {
+  assert.ok(!source.includes("Bybit-台湾"));
+  assert.ok(!source.includes("美国-自动测速"));
+  assert.ok(!source.includes("美国-故障切换"));
+  assert.ok(rules.foreign.some((rule) => rule.value === "bybit.com"));
   assert.ok(rules.direct.length >= 70);
-  assert.ok(rules.foreign.length >= 35);
+  assert.ok(rules.foreign.length >= 55);
 });
 
-test("OpenClash keeps LAN and base rules, with Bybit before domestic and ads", () => {
+test("OpenClash keeps LAN and base rules, with Bybit on the common manual selector", () => {
   const built = buildOpenClash(base, rules);
-  const bybit = built.rules.indexOf("DOMAIN-SUFFIX,bybit.com,Bybit-台湾");
+  const bybit = built.rules.indexOf("DOMAIN-SUFFIX,bybit.com,🚀 节点选择");
   const domestic = built.rules.indexOf("DOMAIN-SUFFIX,douyin.com,DIRECT");
   const ads = built.rules.indexOf("GEOSITE,category-ads-all,REJECT");
   const cn = built.rules.indexOf("DOMAIN-SUFFIX,cn,DIRECT");
   assert.deepEqual(built.rules.slice(0, 2), base.rules.slice(0, 2));
-  assert.ok(bybit < domestic && domestic < ads && ads < cn);
-  assert.equal(built.rules.filter((rule) => rule === "DOMAIN-SUFFIX,bybit.com,Bybit-台湾").length, 1);
+  assert.ok(domestic < bybit && bybit < ads && ads < cn);
+  assert.equal(built.rules.filter((rule) => rule === "DOMAIN-SUFFIX,bybit.com,🚀 节点选择").length, 1);
   assert.ok(built.rules.includes("DOMAIN-SUFFIX,steamcontent.com,DIRECT"));
-  assert.deepEqual(built.dns["nameserver-policy"]["+.bybit.com"], ["https://1.1.1.1/dns-query#Bybit-台湾"]);
-  assert.deepEqual(base.dns["nameserver-policy"], {});
+  assert.deepEqual(built.dns["nameserver-policy"]["+.bybit.com"], ["https://1.1.1.1/dns-query#🚀 节点选择"]);
+  assert.deepEqual(built.dns["nameserver-policy"]["+.bybit.biz"], ["https://1.1.1.1/dns-query#🚀 节点选择"]);
+  assert.deepEqual(built.dns.nameserver, ["https://1.1.1.1/dns-query#🚀 节点选择"]);
+  assert.ok(!built["proxy-groups"].some((group) => ["Bybit-台湾", "♻️ 自动选择"].includes(group.name)));
+  assert.deepEqual(built["proxy-groups"].find((group) => group.name === "🚀 节点选择").proxies, ["vless-ihatetheworld", "hysteria2"]);
+  assert.deepEqual(base.dns["nameserver-policy"]["+.bybit.biz"], ["https://1.1.1.1/dns-query#Bybit-台湾"]);
 });
 
-test("v2rayNG custom JSON has independent Taiwan route and direct China route", () => {
+test("v2rayNG custom JSON routes Bybit and DNS through US VLESS, China direct", () => {
   const built = buildV2rayNG(base, rules);
   const bybit = built.routing.rules.find((rule) => rule.domain?.includes("domain:bybit.com"));
   const h64 = built.routing.rules.find((rule) => rule.domain?.includes("full:h64.online-metrix.net"));
   const cn = built.routing.rules.find((rule) => rule.domain?.includes("domain:cn"));
-  assert.equal(bybit.outboundTag, "tw-bybit");
-  assert.equal(h64.outboundTag, "tw-bybit");
+  assert.equal(bybit.outboundTag, "us-vless");
+  assert.equal(h64.outboundTag, "us-vless");
   assert.equal(cn.outboundTag, "direct");
   assert.equal(built.outbounds[0].tag, "us-vless");
+  assert.ok(!built.outbounds.some((outbound) => outbound.tag === "tw-bybit"));
   assert.equal(built.dns.disableFallbackIfMatch, true);
 });
 
-test("missing Taiwan node fails closed", () => {
-  const missing = { ...base, proxies: base.proxies.filter((node) => node.name !== "🇹🇼 台湾🦄2") };
+test("Taiwan nodes are optional, but US default node is required", () => {
+  const noTaiwan = { ...base, proxies: base.proxies.filter((node) => !node.name.includes("台湾")) };
+  assert.doesNotThrow(() => buildOpenClash(noTaiwan, rules));
+  assert.doesNotThrow(() => buildV2rayNG(noTaiwan, rules));
+  const missing = { ...base, proxies: base.proxies.filter((node) => node.name !== "vless-ihatetheworld") };
   assert.throws(() => buildOpenClash(missing, rules), /lacks required node/);
   assert.throws(() => buildV2rayNG(missing, rules), /Unsupported or missing/);
 });

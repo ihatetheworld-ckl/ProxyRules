@@ -1,7 +1,6 @@
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
-const BYBIT = "Bybit-台湾";
 const FOREIGN = "国外流量";
 const FOREIGN_CLASH = "🚀 节点选择";
 
@@ -13,7 +12,7 @@ function requireNonempty(value, label) {
 export function parseShadowrocketRules(source) {
   const section = source.split(/\r?\n\[Rule\]\r?\n/)[1]?.split(/\r?\n\[/)[0];
   if (!section) throw new Error("Shadowrocket [Rule] section is missing");
-  const result = { bybit: [], direct: [], foreign: [] };
+  const result = { direct: [], foreign: [] };
   for (const raw of section.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line || line.startsWith("#")) continue;
@@ -23,13 +22,10 @@ export function parseShadowrocketRules(source) {
       throw new Error(`Invalid domain in Shadowrocket rule: ${line}`);
     }
     const rule = { type, value: value.toLowerCase() };
-    if (target === BYBIT) result.bybit.push(rule);
-    else if (target === "DIRECT") result.direct.push(rule);
+    if (target === "DIRECT") result.direct.push(rule);
     else if (target === FOREIGN) result.foreign.push(rule);
   }
-  if (result.bybit.length < 20 || !result.bybit.some((r) => r.value === "bybit.com")) {
-    throw new Error("Bybit rule set is unexpectedly incomplete");
-  }
+  if (!result.foreign.some((r) => r.value === "bybit.com")) throw new Error("Missing Bybit foreign rule");
   if (!result.direct.some((r) => r.value === "cn")) throw new Error("Missing .cn direct rule");
   if (!result.foreign.some((r) => r.value === "google.com")) throw new Error("Missing foreign rule set");
   return result;
@@ -82,49 +78,65 @@ function vlessOutbound(node, tag) {
 export function buildOpenClash(base, rules) {
   const config = structuredClone(base);
   const nodes = new Set((config.proxies || []).map((node) => node.name));
-  for (const name of ["vless-ihatetheworld", "hysteria2", "🇹🇼 台湾🦄2", "🇹🇼 台湾🦄1", "🇹🇼 台湾🦄3", "🇹🇼 台湾🦄4"]) {
+  for (const name of ["vless-ihatetheworld", "hysteria2"]) {
     if (!nodes.has(name)) throw new Error(`OpenClash source lacks required node: ${name}`);
   }
-  const groups = new Set((config["proxy-groups"] || []).map((group) => group.name));
-  for (const name of [BYBIT, FOREIGN_CLASH]) if (!groups.has(name)) throw new Error(`Missing OpenClash group: ${name}`);
+  const groups = config["proxy-groups"] || [];
+  const foreignGroup = groups.find((group) => group.name === FOREIGN_CLASH);
+  if (!foreignGroup) throw new Error(`Missing OpenClash group: ${FOREIGN_CLASH}`);
+  config["proxy-groups"] = groups.filter((group) => !["Bybit-台湾", "♻️ 自动选择"].includes(group.name));
+  foreignGroup.type = "select";
+  foreignGroup.proxies = ["vless-ihatetheworld", "hysteria2"];
+  delete foreignGroup.url;
+  delete foreignGroup.interval;
+  delete foreignGroup.tolerance;
+  delete foreignGroup.lazy;
   const existing = config.rules || [];
   const lan = existing.filter((rule) => rule.startsWith("GEOSITE,private,") || rule.startsWith("RULE-SET,lancidr,"));
-  const sourceDomainKeys = new Set([...rules.bybit, ...rules.direct, ...rules.foreign].map((rule) => `${rule.type},${rule.value}`));
+  const sourceDomainKeys = new Set([...rules.direct, ...rules.foreign].map((rule) => `${rule.type},${rule.value}`));
   const rest = existing.filter((rule) => {
     if (lan.includes(rule)) return false;
     const [type, value] = rule.split(",");
-    return !sourceDomainKeys.has(`${type},${value}`);
+    return !sourceDomainKeys.has(`${type},${value}`) && !rule.includes(",Bybit-台湾") && !rule.includes(",♻️ 自动选择");
   });
-  const bybit = rules.bybit.map((rule) => clashRule(rule, BYBIT));
   const direct = rules.direct.filter((rule) => rule.value !== "cn").map((rule) => clashRule(rule, "DIRECT"));
   const foreign = rules.foreign.map((rule) => clashRule(rule, FOREIGN_CLASH));
   const cn = "DOMAIN-SUFFIX,cn,DIRECT";
   const cnIndex = rest.findIndex((rule) => rule === "GEOSITE,cn,DIRECT");
   if (cnIndex < 0 || !rest.some((rule) => rule.startsWith("MATCH,"))) throw new Error("OpenClash source rule skeleton changed");
   rest.splice(cnIndex, 0, cn);
-  config.rules = [...lan, ...bybit, ...direct, ...foreign, ...rest];
+  config.rules = [...lan, ...direct, ...foreign, ...rest];
   const policy = config.dns?.["nameserver-policy"];
   if (!policy) throw new Error("OpenClash source lacks DNS policy");
-  const bybitDns = ["https://1.1.1.1/dns-query#Bybit-台湾"];
-  for (const rule of rules.bybit) policy[rule.type === "DOMAIN" ? rule.value : `+.${rule.value}`] = bybitDns;
+  for (const [domain, servers] of Object.entries(policy)) {
+    if (Array.isArray(servers) && servers.some((server) => server.includes("#Bybit-台湾"))) {
+      policy[domain] = [`https://1.1.1.1/dns-query#${FOREIGN_CLASH}`];
+    }
+    else if (Array.isArray(servers)) policy[domain] = servers.map((server) => server.replaceAll("#♻️ 自动选择", `#${FOREIGN_CLASH}`));
+  }
+  for (const serverList of [config.dns.nameserver, config.dns.fallback, config.dns["default-nameserver"]]) {
+    if (Array.isArray(serverList)) for (let i = 0; i < serverList.length; i++) serverList[i] = serverList[i].replaceAll("#♻️ 自动选择", `#${FOREIGN_CLASH}`);
+  }
+  for (const rule of rules.foreign) {
+    if (rule.value === "bybit.com" || rule.value === "h64.online-metrix.net") {
+      policy[rule.type === "DOMAIN" ? rule.value : `+.${rule.value}`] = [`https://1.1.1.1/dns-query#${FOREIGN_CLASH}`];
+    }
+  }
   return config;
 }
 
 export function buildV2rayNG(base, rules) {
   const nodes = base.proxies || [];
   const us = vlessOutbound(nodes.find((node) => node.name === "vless-ihatetheworld"), "us-vless");
-  const tw = vlessOutbound(nodes.find((node) => node.name === "🇹🇼 台湾🦄2"), "tw-bybit");
-  const bybitDomains = rules.bybit.map(xrayDomain);
   const domesticDomains = rules.direct.filter((rule) => rule.value !== "cn").map(xrayDomain);
   const foreignDomains = rules.foreign.map(xrayDomain);
   return {
-    remarks: "ProxyRules - US VLESS / Bybit Taiwan",
+    remarks: "ProxyRules - US VLESS default",
     log: { loglevel: "warning" },
     dns: {
       queryStrategy: "UseIPv4",
       disableFallbackIfMatch: true,
       servers: [
-        { address: "https://1.1.1.1/dns-query", domains: bybitDomains, skipFallback: true, tag: "dns-bybit" },
         { address: "https+local://dns.alidns.com/dns-query", domains: [...domesticDomains, "geosite:cn"], skipFallback: true },
         { address: "https://1.1.1.1/dns-query", tag: "dns-foreign" },
       ],
@@ -135,7 +147,6 @@ export function buildV2rayNG(base, rules) {
     ],
     outbounds: [
       us,
-      tw,
       { tag: "direct", protocol: "freedom", settings: { domainStrategy: "UseIPv4" } },
       { tag: "block", protocol: "blackhole" },
       { tag: "dns-out", protocol: "dns" },
@@ -145,9 +156,7 @@ export function buildV2rayNG(base, rules) {
       rules: [
         { type: "field", ip: ["geoip:private"], outboundTag: "direct" },
         { type: "field", port: "53", network: "udp,tcp", outboundTag: "dns-out" },
-        { type: "field", inboundTag: ["dns-bybit"], outboundTag: "tw-bybit" },
         { type: "field", inboundTag: ["dns-foreign"], outboundTag: "us-vless" },
-        { type: "field", domain: bybitDomains, outboundTag: "tw-bybit" },
         { type: "field", domain: domesticDomains, outboundTag: "direct" },
         { type: "field", domain: foreignDomains, outboundTag: "us-vless" },
         { type: "field", domain: ["geosite:category-ads-all"], outboundTag: "block" },
@@ -175,7 +184,7 @@ export async function buildFiles(shadowrocketPath, sourcePath, outputDirectory) 
   await writeFile(`${outputDirectory}/ProxyRules.conf`, shadowrocket);
   await writeFile(`${outputDirectory}/openclash.yaml`, stringifyYaml(openclash));
   await writeFile(`${outputDirectory}/v2rayng.json`, `${JSON.stringify(v2rayng, null, 2)}\n`);
-  return { bybit: rules.bybit.length, direct: rules.direct.length, foreign: rules.foreign.length };
+  return { direct: rules.direct.length, foreign: rules.foreign.length };
 }
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
