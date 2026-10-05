@@ -19,9 +19,9 @@ The URL format is `https://<worker>.workers.dev/<client>/<token>/<filename>`. To
 - The generic v2rayNG JSON uses US VLESS by default for all foreign traffic, including Bybit. Hysteria2 is not included in this cross-version profile; adding it requires app/core-version-specific validation.
 - The user has imported the Shadowrocket URL. OpenClash now uses the `ProxyRulesRemote` remote subscription, with its 04:00 daily update cron enabled and running. Android import is not yet verified on a physical device.
 
-## 2026-10-05 policy change (pending live publication)
+## 2026-10-05 policy change (published)
 
-The canonical Shadowrocket source no longer has a Bybit-only proxy group or US automatic selection. Known Bybit domains target the common foreign policy. US VLESS is the manual group's default, while Hysteria2 remains selectable. The generator removes the old OpenClash Bybit and url-test groups and removes the Taiwan outbound from the generic v2rayNG JSON. Unit tests and Xray static validation passed using the previous authorized OpenClash download as a node baseline. This change is **not yet live**: local Cloudflare API access returned 401, and SSH to the router closed before key exchange. Until the KV files are published, the Worker downloads and router subscription still serve the earlier policy.
+The canonical Shadowrocket source no longer has a Bybit-only proxy group or US automatic selection. Known Bybit domains target the common foreign policy. US VLESS is the manual group's default, while Hysteria2 remains selectable. The generator removes the old OpenClash Bybit and url-test groups and removes the Taiwan outbound from the generic v2rayNG JSON. Eight unit tests and Xray static validation passed using the private KV node baseline. All three KV outputs were published and their private downloads verified. SSH to the router closed before key exchange, so the running router has not been forcibly refreshed or traffic-tested this time; refresh its subscription or allow the existing daily job to fetch the new version.
 
 ## Updating all clients from GitHub
 
