@@ -122,6 +122,12 @@ export function buildOpenClash(base, rules) {
       policy[rule.type === "DOMAIN" ? rule.value : `+.${rule.value}`] = [`https://1.1.1.1/dns-query#${FOREIGN_CLASH}`];
     }
   }
+  // Keep Feishu's China CDN on domestic DoH even if geosite classification changes.
+  for (const rule of rules.direct) {
+    if (["feishu.cn", "feishucdn.com"].includes(rule.value)) {
+      policy[rule.type === "DOMAIN" ? rule.value : `+.${rule.value}`] = ["https://dns.alidns.com/dns-query"];
+    }
+  }
   return config;
 }
 

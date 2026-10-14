@@ -88,3 +88,31 @@ test("Taiwan nodes are optional, but US default node is required", () => {
   assert.throws(() => buildOpenClash(missing, rules), /lacks required node/);
   assert.throws(() => buildV2rayNG(missing, rules), /Unsupported or missing/);
 });
+
+test("Feishu main and backup script hosts use direct routing and domestic DNS across clients", () => {
+  const domains = ["feishu.cn", "feishucdn.com"];
+  const hosts = ["my.feishu.cn", "lf-package-cn.feishucdn.com", "lf-package-cn-bk.feishucdn.com"];
+  const clash = buildOpenClash(base, rules);
+  const xray = buildV2rayNG(base, rules);
+  for (const domain of domains) {
+    assert.ok(rules.direct.some((rule) => rule.type === "DOMAIN-SUFFIX" && rule.value === domain));
+    assert.ok(source.indexOf(`DOMAIN-SUFFIX,${domain},DIRECT`) < source.indexOf("AdvertisingLite"));
+    assert.ok(source.includes(`*.${domain} = server:https://dns.alidns.com/dns-query`));
+    assert.deepEqual(clash.dns["nameserver-policy"][ `+.${domain}` ], ["https://dns.alidns.com/dns-query"]);
+    assert.ok(xray.dns.servers[0].domains.includes(`domain:${domain}`));
+  }
+  for (const host of hosts) {
+    const hit = clash.rules.find((line) => {
+      const [type, domain] = line.split(",");
+      return type === "DOMAIN" ? host === domain : type === "DOMAIN-SUFFIX" && (host === domain || host.endsWith(`.${domain}`));
+    });
+    assert.equal(hit?.split(",")[2], "DIRECT");
+    assert.ok(clash.rules.indexOf(hit) < clash.rules.indexOf("GEOSITE,category-ads-all,REJECT"));
+    const matchedXray = xray.routing.rules.find((rule) => rule.domain?.some((value) => {
+      const [kind, domain] = value.split(":");
+      return kind === "full" ? host === domain : kind === "domain" && (host === domain || host.endsWith(`.${domain}`));
+    }));
+    assert.equal(matchedXray?.outboundTag, "direct");
+  }
+  assert.ok(!rules.direct.some((rule) => rule.value === "larksuite.com"));
+});
