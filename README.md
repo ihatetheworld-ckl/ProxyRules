@@ -53,7 +53,7 @@ Worker 只开放三个固定文件的读取，支持 GET、HEAD。令牌错误�
 | Actions 变量 | `CLOUDFLARE_ACCOUNT_ID` | 指定 Cloudflare 账号 |
 | Actions Secret | `CLOUDFLARE_API_TOKEN` | 授予目标账号 Workers KV Storage Edit 权限 |
 
-账号 ID 未设置时，发布任务跳过；账号 ID 已设置但 API Token 缺失时，凭据检查失败。修改 GitHub 是否会同步在线配置，取决于这些设置是否完成；本次未重新核验账号侧设置。此前已通过本机 Wrangler 发布并验证下载。
+账号 ID 未设置时，发布任务跳过；账号 ID 已设置但 API Token 缺失时，凭据检查失败。2026-11-11 已确认账号变量和发布密钥均已配置，本次 `main` 提交触发的 [GitHub Actions 发布任务](https://github.com/ihatetheworld-ckl/ProxyRules/actions/runs/42937029344) 已成功完成测试、读取节点基线、生成和 KV 发布。三条原下载链接均实际返回 HTTP 200。
 
 ## 本地维护
 
@@ -90,6 +90,8 @@ node scripts/build.mjs <私有节点基线.yaml> dist
 iPhone 镜像实查确认：报错为学校 Tomcat 返回“请求目标中找到无效字符”，相关 HTTP 登录请求已命中 `DOMAIN-SUFFIX,cn,DIRECT`，登录地址含嵌套跳转及 `#` 片段。加入例外后，在 Shadowrocket 保持开启时连续两次从企业微信工作台进入智慧学工“应用中心”成功；此对照支持本地 HTTP 代理兼容性判断，未进一步抓取并逐字比较线上的原始 HTTP 请求。单独的 `DIRECT` 分流不能替代本次例外。
 
 生成器直接保留完整 Shadowrocket 配置中的通用设置；OpenClash 和 v2rayNG 不使用该字段，本次无须修改其生成逻辑。固定线上下载地址保持不变，客户端需更新配置后重新连接。手机上的 `ProxyRules_CCZU.conf` 是现场验证的本地修复副本，不会因线上发布自动变更。
+
+9 项自动测试通过，修复提交 `6658e8d` 已由上述 Actions 任务发布到 Cloudflare KV。发布后从三条原链接下载验证：Shadowrocket 与提交的源配置逐字一致，包含两个精确例外；OpenClash 和 v2rayNG 的 SHA-256 与发布前一致。
 
 ### 2026-10-31：README 汉化与完整下载链接
 
