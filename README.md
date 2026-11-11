@@ -24,6 +24,7 @@
 - 美国节点手动选择，默认 `vless-ihatetheworld`，可手动改为 `hysteria2`；不自动测速或故障切换。
 - Bybit 已知相关域名并入普通境外流量，不再单设台湾出口。
 - 国内外 DNS 分流；飞书 `feishu.cn`、`feishucdn.com` 优先直连并使用阿里 DoH，覆盖主、备用脚本 CDN。
+- Shadowrocket 对常州大学 `sso.cczu.edu.cn`、`studentwork.cczu.edu.cn` 设置精确 `skip-proxy` 例外，修复企业微信“智慧学工”登录 HTTP 400。
 - 通用 v2rayNG 配置以美国 VLESS 为默认境外出口，为兼容不同版本，未包含 Hysteria2。
 
 ## 分发原理
@@ -81,6 +82,14 @@ node scripts/build.mjs <私有节点基线.yaml> dist
 - Android 实机导入、流量及后台订阅更新尚未验证。
 
 ## 更新记录
+
+### 2026-11-11：企业微信“智慧学工”HTTP 400 修复
+
+在 Shadowrocket 的 `skip-proxy` 中追加 `sso.cczu.edu.cn`、`studentwork.cczu.edu.cn`，使这两个精确域名跳过本地 HTTP 代理，仍通过 TUN 和既有 `.cn` 直连规则处理。不扩大到整个学校域名，不更改全局路由、DNS 或节点设置。
+
+iPhone 镜像实查确认：报错为学校 Tomcat 返回“请求目标中找到无效字符”，相关 HTTP 登录请求已命中 `DOMAIN-SUFFIX,cn,DIRECT`，登录地址含嵌套跳转及 `#` 片段。加入例外后，在 Shadowrocket 保持开启时连续两次从企业微信工作台进入智慧学工“应用中心”成功；此对照支持本地 HTTP 代理兼容性判断，未进一步抓取并逐字比较线上的原始 HTTP 请求。单独的 `DIRECT` 分流不能替代本次例外。
+
+生成器直接保留完整 Shadowrocket 配置中的通用设置；OpenClash 和 v2rayNG 不使用该字段，本次无须修改其生成逻辑。固定线上下载地址保持不变，客户端需更新配置后重新连接。手机上的 `ProxyRules_CCZU.conf` 是现场验证的本地修复副本，不会因线上发布自动变更。
 
 ### 2026-10-31：README 汉化与完整下载链接
 
