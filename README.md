@@ -66,7 +66,7 @@ Worker 只开放三个固定文件的读取，支持 GET、HEAD。令牌错误�
 | Actions 变量 | `CLOUDFLARE_ACCOUNT_ID` | 指定 Cloudflare 账号 |
 | Actions Secret | `CLOUDFLARE_API_TOKEN` | 授予目标账号 Workers KV Storage Edit 权限 |
 
-账号 ID 未设置时，发布任务跳过；账号 ID 已设置但 API Token 缺失时，凭据检查失败。2026-11-11 已确认账号变量和发布密钥均已配置，本次 `main` 提交触发的 [GitHub Actions 发布任务](https://github.com/ihatetheworld-ckl/ProxyRules/actions/runs/42937029344) 已成功完成测试、读取节点基线、生成和 KV 发布。三条原下载链接均实际返回 HTTP 200。
+账号 ID 未设置时，发布任务跳过；账号 ID 已设置但 API Token 缺失时，凭据检查失败。2026-11-18 已通过本次 `main` 提交触发的 [GitHub Actions 发布任务](https://github.com/ihatetheworld-ckl/ProxyRules/actions/runs/44222536755)，完成 11 项测试、读取节点基线、生成和 KV 发布。三条原下载链接均实际返回 HTTP 200，发布后下载校验通过。
 
 ## 本地维护
 
@@ -101,6 +101,8 @@ node scripts/build.mjs <私有节点基线.yaml> dist
 iPhone 实查确认 Safari 搜索进入 `https://www.google.cn`，请求被前面的 `.cn,DIRECT` 规则命中。将其单独改为代理后，新搜索仍出现手动中转页；加入精确主机 URL 重写并配置本机受信任证书后，Safari 地址栏英文搜索与带中文参数的搜索都能自动进入 Google 结果页。
 
 此次将已验证的规则同步到线上源：在通用直连表之前新增 `DOMAIN,www.google.cn,国外流量`，追加保留路径及参数的 302 跳转，并将 `[MITM]` 主机限定为 `www.google.cn`。此前智慧学工的两个 `skip-proxy` 例外保留。节点、DNS、私有下载地址和其他分流策略不变。证书及私钥仅留在设备上；证书保存与远程更新要求见上节。
+
+11 项自动测试通过，修复提交 `29ddb36` 已由上述 Actions 任务发布。三条原链接均返回 HTTP 200；Shadowrocket 成品与源文件逐字一致，包含 Google 跳转和学校例外，且不含证书私钥字段。OpenClash、v2rayNG 成品仅新增精确入口规则；移除该新增条目后，规范化 SHA-256 与发布前一致，确认未改动节点、DNS 或其他配置。
 
 ### 2026-11-11：企业微信“智慧学工”HTTP 400 修复
 
