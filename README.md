@@ -27,6 +27,19 @@
 - Shadowrocket 对常州大学 `sso.cczu.edu.cn`、`studentwork.cczu.edu.cn` 设置精确 `skip-proxy` 例外，修复企业微信“智慧学工”登录 HTTP 400。
 - 通用 v2rayNG 配置以美国 VLESS 为默认境外出口，为兼容不同版本，未包含 Hysteria2。
 
+## Safari Google 搜索入口修复
+
+线上 Shadowrocket 配置将 `www.google.cn` 精确优先走代理，并把该主机自动跳转到 `www.google.com`。路径、搜索词和查询参数原样保留；HTTPS 处理主机只有 `www.google.cn`，不包括 `www.google.com` 结果页、其他 Google 域名或学校站点。仅将入口改成代理仍会显示 Google 中国的手动中转页，需配合这条 URL 重写。
+
+HTTPS 跳转需要每台设备自己的、已安装并受系统信任的 Shadowrocket 证书。线上配置仅包含主机名和规则，不包含 CA 证书、PKCS#12、私钥或证书密码；下载配置不会自动建立系统证书信任。
+
+- 当前 iPhone 已生成并信任本机证书，使用 `ProxyRules_Google.conf` 实测成功；这是独立的本地修复副本，线上发布不会自动替换它。
+- 更新或切换远程配置前，建议按 [Shadowrocket 手册的证书模块步骤](https://github.com/LOWERTOP/Shadowrocket#证书模块)，把已信任的证书内容和对应密码保存在仅本机使用的证书模块中。启用该本地模块后，远程配置更新不会覆盖它；模块不应扩大 `hostname` 范围。
+- 新设备需要在本机生成、安装并信任其自己的证书，再启用 HTTPS 处理。若尚未设置证书，请完成设备侧设置后再使用此跳转功能；单有线上规则不代表 HTTPS 跳转已生效。
+- 不要把手机导出的完整配置提交回仓库或上传到线上 KV，因为导出文件可能包含本机证书私钥。每台设备的证书模块同样不纳入线上分发。
+
+OpenClash、v2rayNG 仅接收共同规则源新增的精确入口代理规则，不接收 Shadowrocket 的 URL 重写或 HTTPS 解密设置。这两端的规则同步不等于在 iPhone Safari 中启用了自动跳转。
+
 ## 分发原理
 
 1. `config/ProxyRules.conf` 是共同规则源。
@@ -82,6 +95,12 @@ node scripts/build.mjs <私有节点基线.yaml> dist
 - Android 实机导入、流量及后台订阅更新尚未验证。
 
 ## 更新记录
+
+### 2026-11-18：Safari Google 搜索中转页修复
+
+iPhone 实查确认 Safari 搜索进入 `https://www.google.cn`，请求被前面的 `.cn,DIRECT` 规则命中。将其单独改为代理后，新搜索仍出现手动中转页；加入精确主机 URL 重写并配置本机受信任证书后，Safari 地址栏英文搜索与带中文参数的搜索都能自动进入 Google 结果页。
+
+此次将已验证的规则同步到线上源：在通用直连表之前新增 `DOMAIN,www.google.cn,国外流量`，追加保留路径及参数的 302 跳转，并将 `[MITM]` 主机限定为 `www.google.cn`。此前智慧学工的两个 `skip-proxy` 例外保留。节点、DNS、私有下载地址和其他分流策略不变。证书及私钥仅留在设备上；证书保存与远程更新要求见上节。
 
 ### 2026-11-11：企业微信“智慧学工”HTTP 400 修复
 

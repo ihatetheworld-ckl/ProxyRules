@@ -40,6 +40,67 @@ const base = {
   ],
 };
 
+test("Google China rewrite preserves searches and limits HTTPS handling to the approved host", () => {
+  const section = source.split(/\r?\n\[URL Rewrite\]\r?\n/)[1]?.split(/\r?\n\[/)[0];
+  const entries = section?.split(/\r?\n/).filter((line) => line.trim() && !line.startsWith("#"));
+  assert.equal(entries?.length, 1);
+  const [pattern, destination, status] = entries[0].trim().split(/\s+/);
+  assert.equal(status, "302");
+  assert.equal(destination, "https://www.google.com");
+  const expression = new RegExp(pattern);
+  for (const url of [
+    "https://www.google.cn/search?q=123&client=safari",
+    "https://www.google.cn/search?q=%E5%B8%B8%E5%B7%9E%E5%A4%A9%E6%B0%94&client=safari&hl=zh-CN",
+    "https://www.google.cn:443/search?q=words+with+spaces&ie=UTF-8",
+    "http://www.google.cn/search?q=a%26b%3Dc#results",
+  ]) {
+    assert.equal(url.replace(expression, destination), url.replace(/^https?:\/\/www\.google\.cn(?::443)?/, destination));
+  }
+  for (const url of [
+    "https://www.google.cn.evil.example/search?q=123",
+    "https://www.google.cn:8443/search?q=123",
+    "https://google.cn/search?q=123",
+    "https://www.google.com/search?q=123",
+    "https://sso.cczu.edu.cn/sso/login?service=test",
+  ]) {
+    assert.equal(url.replace(expression, destination), url);
+  }
+  const mitm = source.split(/\r?\n\[MITM\]\r?\n/)[1]?.split(/\r?\n\[/)[0];
+  assert.deepEqual(mitm?.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith("#")), [
+    "enable = true",
+    "hostname = www.google.cn",
+  ]);
+  assert.doesNotMatch(source, /^\s*(?:ca-p12|ca-passphrase|private-key)\s*=/m);
+  const bypass = source.match(/^skip-proxy\s*=\s*(.*)$/m)?.[1].split(",");
+  assert.ok(bypass.includes("sso.cczu.edu.cn") && bypass.includes("studentwork.cczu.edu.cn"));
+});
+
+test("the exact Safari Google China entry wins over China direct rules across clients", () => {
+  const matches = (type, domain, host) => type === "DOMAIN"
+    ? host === domain
+    : type === "DOMAIN-SUFFIX" && (host === domain || host.endsWith(`.${domain}`));
+  const firstMatch = (lines, host) => lines.find((line) => {
+    const [type, domain] = line.split(",");
+    return matches(type, domain, host);
+  });
+  const shadowrocket = source.split(/\r?\n\[Rule\]\r?\n/)[1].split(/\r?\n\[/)[0].split(/\r?\n/);
+  assert.equal(firstMatch(shadowrocket, "www.google.cn"), "DOMAIN,www.google.cn,国外流量");
+  assert.equal(firstMatch(shadowrocket, "sso.cczu.edu.cn"), "DOMAIN-SUFFIX,cn,DIRECT");
+  assert.equal(firstMatch(shadowrocket, "studentwork.cczu.edu.cn"), "DOMAIN-SUFFIX,cn,DIRECT");
+  const clash = buildOpenClash(base, rules);
+  assert.equal(firstMatch(clash.rules, "www.google.cn"), "DOMAIN,www.google.cn,🚀 节点选择");
+  assert.equal(clash.rules.filter((line) => line === "DOMAIN,www.google.cn,🚀 节点选择").length, 1);
+  const xray = buildV2rayNG(base, rules);
+  const entry = xray.routing.rules.find((rule) => rule.domain?.some((value) => {
+    const [type, domain] = value.split(":");
+    return matches(type === "full" ? "DOMAIN" : type === "domain" ? "DOMAIN-SUFFIX" : type, domain, "www.google.cn");
+  }));
+  assert.equal(entry.outboundTag, "us-vless");
+  assert.ok(entry.domain.includes("full:www.google.cn"));
+  assert.equal(Object.hasOwn(clash, "MITM"), false);
+  assert.equal(Object.hasOwn(xray, "MITM"), false);
+});
+
 test("canonical Shadowrocket source routes Bybit with ordinary foreign traffic", () => {
   assert.ok(!source.includes("Bybit-台湾"));
   assert.ok(!source.includes("美国-自动测速"));
